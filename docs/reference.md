@@ -1,0 +1,69 @@
+# Reference: what the report says
+
+Every value the report can show, and what it means. The script holds no state of its own, so
+this is the whole vocabulary.
+
+## Where the state lives
+
+**Nowhere.** One run is one point in time. Nothing is written into the tenant, no tag is set, and
+there is no file the next run reads. The deliverable is one self-contained HTML file with no
+external resources, so it works offline and can be sent to the person who owns the app.
+
+## ExpiryStatus
+
+About the credentials of one app registration, measured against `-ExpiryWarningDays`, 30 by
+default.
+
+| Value | Meaning |
+|---|---|
+| `Valid` | the next credential to expire is further out than the warning window |
+| `Expiring soon` | at least one credential expires inside the window |
+| `Expired` | at least one credential has already expired |
+| `No credentials` | the registration has no secret and no certificate at all |
+
+Federated credentials are listed per app but do not expire, so they do not set this status.
+
+## ActivityStatus
+
+Whether the app is in use, measured against `-InactiveDays`, 90 by default. Read from the report
+endpoint with the recent sign-in logs laid over it, because neither source is complete on its
+own. Needs Entra ID P1 or P2.
+
+| Value | Meaning |
+|---|---|
+| `Disabled` | the service principal carries the deactivated flag. The strongest signal, and it overrides the rest |
+| `Active` | last sign-in inside the window |
+| `Inactive` | last sign-in outside the window |
+| `No sign-ins recorded` | a service principal exists but has never signed in, or the tenant has no licence for the data |
+| `No service principal` | a registration nobody ever consented to. It cannot sign in because there is nothing to sign in |
+| `Unknown` | no signal available |
+
+`No sign-ins recorded` and `No service principal` are named rather than left blank on purpose.
+A blank cell reads as "fine" and neither of these is.
+
+## The cleanup commands
+
+Every row carries the command that would remove what it found:
+`Remove-MgApplicationPassword` with the `keyId` already filled in, the certificate equivalent, a
+bulk form for every expired credential of an app, or the removal of the whole registration.
+
+**The script never runs one.** In the read-only session it opens by default it could not: the
+scopes it asks for do not permit a write. `-RequestWriteScopes` is the deliberate act that
+changes that, and it changes nothing about the report.
+
+## What it reads
+
+Three delegated Microsoft Graph scopes, and nothing in Azure:
+
+| Scope | For |
+|---|---|
+| `Application.Read.All` | registrations, their secrets, certificates and federated credentials |
+| `Directory.Read.All` | service principals and the deactivated flag |
+| `AuditLog.Read.All` | sign-in activity |
+
+## What it never does
+
+- write anything to the tenant unless you ask for write scopes yourself
+- execute a cleanup command
+- store findings between runs
+- call anything but Microsoft Graph

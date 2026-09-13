@@ -52,6 +52,7 @@ Read-only Microsoft Graph delegated scopes:
 
 ## Related
 
+- **[Reference](docs/reference.md)** — every value the report can show, and what it means
 - **[Tool page](https://simonvedder.com/tools/app-lifecycle-analyzer/)** — what it finds and why, with a sample report you can open.
 - **[Least Privilege Studio](https://github.com/simon-vedder/least-privilege-studio)** — Azure RBAC least-privilege tooling.
 - **[RiskyRolesAnalyzer](https://github.com/simon-vedder/risky-roles-analyzer)** — the same idea for privileged role assignments.
