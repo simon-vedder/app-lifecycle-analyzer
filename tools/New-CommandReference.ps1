@@ -3,12 +3,15 @@
 Generate the script reference under docs/commands from the script's own help.
 
 .DESCRIPTION
-The reference is generated, never hand-edited: the comment-based help at the top of
-AppLifecycleAnalyzer.ps1 is the single source, so the documentation cannot drift from the script.
+The reference is generated, never hand-edited: the comment-based help at the top of the script
+people download is the single source, so the documentation cannot drift from it.
 Run it after changing the help or the parameters, and commit the result.
 
 This tool is one file, so there is one page. Get-Help on a .ps1 returns the same shape as for a
 function, which is why this reads like the generator in the module-shaped tools.
+
+.PARAMETER ScriptPath
+The script to document. Default: dist/Invoke-AppLifecycleAudit.ps1.
 
 .PARAMETER Check
 Generate into memory and compare against docs/commands. Exits non-zero on a difference instead of
@@ -31,6 +34,9 @@ Same source, different wrapper: the site template supplies the heading and the n
 [CmdletBinding()]
 param(
   [Parameter()]
+  [string]$ScriptPath = (Join-Path $PSScriptRoot '..' 'dist' 'Invoke-AppLifecycleAudit.ps1'),
+
+  [Parameter()]
   [switch]$Check,
 
   # Point it at the tools site's src/content/commands folder.
@@ -40,8 +46,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Path $PSScriptRoot -Parent
-$scriptPath = Join-Path $repoRoot 'AppLifecycleAnalyzer.ps1'
-if (-not (Test-Path -Path $scriptPath)) { throw "No script at $scriptPath." }
+if (-not (Test-Path -Path $ScriptPath)) { throw "No script at $ScriptPath." }
 
 $common = @(
   'Verbose', 'Debug', 'ErrorAction', 'WarningAction', 'InformationAction', 'ProgressAction',
@@ -104,7 +109,7 @@ function ConvertTo-RequirementsTable {
 # broken until somebody reads the site. Collected here and reported at the end instead.
 $gaps = [System.Collections.Generic.List[string]]::new()
 
-$item = Get-Item -Path $scriptPath
+$item = Get-Item -Path $ScriptPath
 $name = $item.Name
 $help = Get-Help -Name $item.FullName -Full
 $lines = [System.Collections.Generic.List[string]]::new()
@@ -188,7 +193,8 @@ $lines.Add('---')
 $lines.Add('')
 $lines.Add('[README](../../README.md) | [Tool page](https://simonvedder.com/tools/app-lifecycle-analyzer/)')
 $lines.Add('')
-$lines.Add('*Generated from the comment-based help by `tools/New-CommandReference.ps1`. Edit the help in the script, not this file.*')
+$source = if ($item.Directory.Name -eq 'dist') { "``src/$name``" } else { 'the script' }
+$lines.Add("*Generated from the comment-based help by ``tools/New-CommandReference.ps1``. Edit the help in $source, not this file.*")
 
 $page = ($lines -join "`n").TrimEnd() + "`n"
 

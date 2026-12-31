@@ -19,9 +19,11 @@ default.
 | `Valid` | the next credential to expire is further out than the warning window |
 | `Expiring soon` | at least one credential expires inside the window |
 | `Expired` | at least one credential has already expired |
-| `No credentials` | the registration has no secret and no certificate at all |
+| `No expiry` | the registration has only federated credentials, which do not expire |
+| `No credentials` | the registration has no secret, no certificate and no federated credential |
 
-Federated credentials are listed per app but do not expire, so they do not set this status.
+The earliest end date decides: one expired secret marks the app `Expired` even when a newer one is
+still valid. Days are rounded down, so a secret that ran out this morning is at -1.
 
 ## ActivityStatus
 
@@ -36,7 +38,7 @@ own. Needs Entra ID P1 or P2.
 | `Inactive` | last sign-in outside the window |
 | `No sign-ins recorded` | a service principal exists but has never signed in, or the tenant has no licence for the data |
 | `No service principal` | a registration nobody ever consented to. It cannot sign in because there is nothing to sign in |
-| `Unknown` | no signal available |
+| `Unknown` | the service principals could not be read, so there is no honest answer |
 
 `No sign-ins recorded` and `No service principal` are named rather than left blank on purpose.
 A blank cell reads as "fine" and neither of these is.
@@ -47,9 +49,9 @@ Every row carries the command that would remove what it found:
 `Remove-MgApplicationPassword` with the `keyId` already filled in, the certificate equivalent, a
 bulk form for every expired credential of an app, or the removal of the whole registration.
 
-**The script never runs one.** In the read-only session it opens by default it could not: the
-scopes it asks for do not permit a write. `-RequestWriteScopes` is the deliberate act that
-changes that, and it changes nothing about the report.
+**The script never runs one.** In the session it opens it could not: the scopes it asks for do not
+permit a write, and there is no switch that changes that. To run a command, sign in with
+`Application.ReadWrite.All` yourself.
 
 ## What it reads
 
@@ -63,7 +65,7 @@ Three delegated Microsoft Graph scopes, and nothing in Azure:
 
 ## What it never does
 
-- write anything to the tenant unless you ask for write scopes yourself
+- write anything to the tenant, or ask for a scope that could
 - execute a cleanup command
 - store findings between runs
 - call anything but Microsoft Graph

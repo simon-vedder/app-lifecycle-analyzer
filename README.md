@@ -33,22 +33,52 @@ write-scoped session yourself.
 
 ## Usage
 
+One file, nothing to clone:
+
 ```powershell
-./AppLifecycleAnalyzer.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/simon-vedder/app-lifecycle-analyzer/main/dist/Invoke-AppLifecycleAudit.ps1 -OutFile Invoke-AppLifecycleAudit.ps1
+./Invoke-AppLifecycleAudit.ps1
 ```
+
+It needs PowerShell 7.2 and the module `Microsoft.Graph.Authentication`, which it offers to install.
 
 The report opens in your browser: search, filter (has secret / cert / federated / none), and sort by
 credential exposure. Click an app for detail and copy the exact remediation command.
 
 Every parameter, with the permissions and the examples, is in the
-**[script reference](docs/commands/AppLifecycleAnalyzer.md)** — generated from the script's own
-comment-based help, so it cannot drift from what you downloaded. The same page is on the web at
-[simonvedder.com/tools/app-lifecycle-analyzer/commands/applifecycleanalyzer](https://simonvedder.com/tools/app-lifecycle-analyzer/commands/applifecycleanalyzer/).
+**[script reference](docs/commands/Invoke-AppLifecycleAudit.md)** — generated from the script's own
+comment-based help, so it cannot drift from what you downloaded.
 
 ## Permissions
 
 Read-only Microsoft Graph delegated scopes:
 `Application.Read.All`, `Directory.Read.All`, `AuditLog.Read.All` (sign-in activity needs Entra ID P1/P2).
+
+The script never asks for a write scope. To run a cleanup command from the report, sign in with
+`Application.ReadWrite.All` yourself; the report shows the line. Those commands use the module
+`Microsoft.Graph.Applications`.
+
+## How it is built
+
+`dist/Invoke-AppLifecycleAudit.ps1` is generated. Change the sources and rebuild:
+
+| Path | What it is |
+|---|---|
+| `src/Invoke-AppLifecycleAudit.ps1` | help, parameters and main body of the script |
+| `src/AppLifecycleAnalyzer/` | the module: `Connect-AppLifecycleAnalyzer`, `Get-AppCredential`, `Export-AppCredentialReport` |
+| `tools/Build-StandaloneScript.ps1` | puts both into the one file in `dist/` |
+| `tools/New-CommandReference.ps1` | writes the script reference from the help |
+| `tests/` | Pester tests against a synthetic tenant |
+
+If you want the findings as objects, import the module from a clone:
+
+```powershell
+Import-Module ./src/AppLifecycleAnalyzer
+Connect-AppLifecycleAnalyzer
+Get-AppCredential | Where-Object ExpiryStatus -eq 'Expired'
+```
+
+`AppLifecycleAnalyzer.ps1` in the root is the previous, hand-written version.
 
 ## Related
 
