@@ -45,9 +45,17 @@ A blank cell reads as "fine" and neither of these is.
 
 ## The cleanup commands
 
-Every row carries the command that would remove what it found:
-`Remove-MgApplicationPassword` with the `keyId` already filled in, the certificate equivalent, a
-bulk form for every expired credential of an app, or the removal of the whole registration.
+Every row carries the command that would remove what it found, with the `keyId`s from the report
+filled in, so it removes what you saw and nothing that expired since.
+
+| Finding | Command | Why this one |
+|---|---|---|
+| secret | `Remove-MgApplicationPassword`, one line per secret | Graph has a call for it |
+| certificate | `Get-MgApplication`, then `Update-MgApplication -KeyCredentials` with the ones to keep | `Remove-MgApplicationKey` wants a proof signed with a certificate that is still valid |
+| whole app | `Remove-MgApplication` | the app can be restored for 30 days |
+
+They need the module `Microsoft.Graph.Applications`, the delegated scope `Application.ReadWrite.All`,
+and an account that owns the app or holds Cloud Application Administrator.
 
 **The script never runs one.** In the session it opens it could not: the scopes it asks for do not
 permit a write, and there is no switch that changes that. To run a command, sign in with

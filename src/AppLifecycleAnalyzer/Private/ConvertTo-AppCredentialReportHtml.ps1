@@ -39,6 +39,9 @@ function ConvertTo-AppCredentialReportHtml {
 
   $formatDate = { param($Date) if ($Date) { $Date.ToString('o') } else { $null } }
   $rows = @(foreach ($record in $records) {
+      $expired = @($record.CredentialDetails | Where-Object Expired)
+      $expiredSecrets = @($expired | Where-Object Type -EQ 'Secret' | ForEach-Object KeyId)
+      $expiredCertificates = @($expired | Where-Object Type -EQ 'Certificate' | ForEach-Object KeyId)
       [ordered]@{
         displayName        = $record.DisplayName
         appId              = $record.AppId
@@ -61,6 +64,9 @@ function ConvertTo-AppCredentialReportHtml {
         activityStatus     = $record.ActivityStatus
         isDisabled         = $record.IsDisabled
         spAccountEnabled   = $record.SpAccountEnabled
+        removeExpiredSecrets = Get-AppCredentialCleanupCommand -Type Secret -ObjectId $record.ObjectId -KeyId $expiredSecrets
+        removeExpiredCerts = Get-AppCredentialCleanupCommand -Type Certificate -ObjectId $record.ObjectId -KeyId $expiredCertificates
+        removeApp          = Get-AppCredentialCleanupCommand -Type Application -ObjectId $record.ObjectId
         credentialDetails  = @(foreach ($credential in $record.CredentialDetails) {
             [ordered]@{
               type      = $credential.Type
@@ -70,6 +76,7 @@ function ConvertTo-AppCredentialReportHtml {
               hint      = $credential.Hint
               keyId     = $credential.KeyId
               expired   = $credential.Expired
+              removeCommand = if ($credential.Expired) { Get-AppCredentialCleanupCommand -Type $credential.Type -ObjectId $record.ObjectId -KeyId $credential.KeyId }
             }
           })
       }

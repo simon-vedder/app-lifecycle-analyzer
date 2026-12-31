@@ -20,13 +20,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.local/share/powershell/Modules
-          key: psmodules-${{ runner.os }}-${{ hashFiles('src/AppLifecycleAnalyzer/AppLifecycleAnalyzer.psd1') }}
+          key: psmodules-${{ runner.os }}-${{ hashFiles('src/AppLifecycleAnalyzer/AppLifecycleAnalyzer.psd1', '.github/workflows/ci.yml') }}
 
       - name: Install PowerShell modules
         shell: pwsh
         run: |
           Set-PSRepository PSGallery -InstallationPolicy Trusted
-          foreach ($m in 'PSScriptAnalyzer', 'Pester', 'Microsoft.Graph.Authentication') {
+          foreach ($m in 'PSScriptAnalyzer', 'Pester', 'Microsoft.Graph.Authentication', 'Microsoft.Graph.Applications') {
             if (-not (Get-Module -ListAvailable $m)) { Install-Module $m -Force -Scope CurrentUser -SkipPublisherCheck }
           }
 

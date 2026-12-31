@@ -206,6 +206,54 @@ Describe 'Export-AppCredentialReport' {
   }
 }
 
+Describe 'Cleanup commands' {
+  BeforeDiscovery {
+    $cases = (Import-PowerShellDataFile -Path (Join-Path $PSScriptRoot 'fixtures' 'cleanup-commands.psd1')).Cases
+    $noGraph = -not (Get-Module -ListAvailable Microsoft.Graph.Applications)
+  }
+
+  BeforeAll {
+    $fixture = Import-PowerShellDataFile -Path (Join-Path $PSScriptRoot 'fixtures' 'cleanup-commands.psd1')
+    function Invoke-Captured {
+      param([string]$Command, [switch]$FailRead)
+      $commandPath = Join-Path $TestDrive 'command.txt'
+      $keysPath = Join-Path $TestDrive 'keys.json'
+      Set-Content -Path $commandPath -Value $Command
+      Set-Content -Path $keysPath -Value $fixture.KeyCredentials
+      $output = @(pwsh -NoProfile -File (Join-Path $PSScriptRoot 'fixtures' 'Invoke-CapturedCommand.ps1') -CommandPath $commandPath -KeyCredentialsPath $keysPath -FailRead:$FailRead)
+      $output[-1] | Should -Be 'DONE'
+      @($output | Where-Object { $_ -like 'SENT *' } | ForEach-Object { $_.Substring(5) })
+    }
+  }
+
+  It 'writes the text for <Name>' -ForEach $cases {
+    InModuleScope AppLifecycleAnalyzer -Parameters $_ {
+      Get-AppCredentialCleanupCommand -Type $Type -ObjectId 'aaaaaaaa-0000-0000-0000-000000000001' -KeyId $KeyId | Should -BeExactly ($Command -replace "`r`n", "`n")
+    }
+  }
+
+  It 'sends exactly the expected request for <Name>' -ForEach $cases -Skip:$noGraph {
+    Invoke-Captured -Command $Command | Should -BeExactly $Sends
+  }
+
+  It 'writes nothing when the certificates cannot be read' -Skip:$noGraph {
+    Invoke-Captured -Command $fixture.Cases[2].Command -FailRead | Should -BeNullOrEmpty
+  }
+
+  It 'offers a command for expired credentials only' {
+    $Tenant = New-Tenant
+    Mock -ModuleName AppLifecycleAnalyzer Invoke-MgGraphRequest $graph
+    $file = Get-AppCredential | Export-AppCredentialReport -Path (Join-Path $TestDrive 'cleanup.html') -TenantId 'contoso'
+    $data = [regex]::Match((Get-Content -Path $file.FullName -Raw), '(?m)^const DATA = (.*);$').Groups[1].Value | ConvertFrom-Json
+    $data[0].removeExpiredSecrets | Should -Match "'k-old'"
+    $data[0].removeExpiredSecrets | Should -Not -Match "'k-new'"
+    $data[0].removeExpiredCerts | Should -BeNullOrEmpty
+    ($data[0].credentialDetails | Where-Object keyId -EQ 'k-old').removeCommand | Should -Match "'k-old'"
+    ($data[0].credentialDetails | Where-Object keyId -EQ 'k-new').removeCommand | Should -BeNullOrEmpty
+    $data[1].removeExpiredCerts | Should -BeNullOrEmpty
+  }
+}
+
 Describe 'Connect-AppLifecycleAnalyzer' {
   BeforeEach {
     $script:context = $null

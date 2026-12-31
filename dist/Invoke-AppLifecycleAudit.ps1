@@ -614,42 +614,7 @@ function render() {
   });
 }
 
-// ----- Cleanup commands ---------------------------------------------------
-
-function cmdRemoveAppRegistration(r) {
-  return `# Permanently delete this entire app registration\n` +
-         `Remove-MgApplication -ApplicationId '${r.objectId}'`;
-}
-
-function cmdRemoveSingleSecret(r, keyId) {
-  return `# Remove a single secret (keyId-targeted)\n` +
-         `Remove-MgApplicationPassword -ApplicationId '${r.objectId}' -KeyId '${keyId}'`;
-}
-
-function cmdRemoveSingleCert(r, keyId) {
-  return `# Remove a single certificate by patching keyCredentials\n` +
-         `$app = Get-MgApplication -ApplicationId '${r.objectId}'\n` +
-         `$keep = $app.KeyCredentials | Where-Object { $_.KeyId -ne '${keyId}' }\n` +
-         `Update-MgApplication -ApplicationId '${r.objectId}' -KeyCredentials $keep`;
-}
-
-function cmdRemoveAllExpiredSecrets(r) {
-  if (r.expiredSecretCount === 0) return null;
-  return `# Remove ALL expired secrets from this app\n` +
-         `$app = Get-MgApplication -ApplicationId '${r.objectId}'\n` +
-         `$expired = $app.PasswordCredentials | Where-Object { $_.EndDateTime -lt (Get-Date) }\n` +
-         `foreach ($p in $expired) {\n` +
-         `  Remove-MgApplicationPassword -ApplicationId '${r.objectId}' -KeyId $p.KeyId\n` +
-         `}`;
-}
-
-function cmdRemoveAllExpiredCerts(r) {
-  if (r.expiredCertCount === 0) return null;
-  return `# Remove ALL expired certificates by replacing keyCredentials with valid ones only\n` +
-         `$app = Get-MgApplication -ApplicationId '${r.objectId}'\n` +
-         `$valid = $app.KeyCredentials | Where-Object { -not $_.EndDateTime -or $_.EndDateTime -ge (Get-Date) }\n` +
-         `Update-MgApplication -ApplicationId '${r.objectId}' -KeyCredentials $valid`;
-}
+// ----- Cleanup commands (the text comes with the data) ---------------------------------------------------
 
 let popupCounter = 0;
 
@@ -697,8 +662,8 @@ function showCleanup(r, ev) {
   // Prerequisites box
   html += `<div class="prereq-box">` +
           `<div class="prereq-title">Prerequisites</div>` +
-          `<div>The running session needs <code>Application.ReadWrite.All</code>. Reconnect if needed:</div>` +
-          `<pre id="${ns}-prereq">Disconnect-MgGraph; Connect-MgGraph -Scopes 'Application.ReadWrite.All','Directory.Read.All'</pre>` +
+          `<div>The module <code>Microsoft.Graph.Applications</code> and a session with <code>Application.ReadWrite.All</code>. You also have to own the app or be Cloud Application Administrator. Reconnect if needed:</div>` +
+          `<pre id="${ns}-prereq">Disconnect-MgGraph; Connect-MgGraph -Scopes 'Application.ReadWrite.All'</pre>` +
           `<button class="cleanup-btn" data-copy-from="${ns}-prereq">Copy</button>` +
           `</div>`;
 
@@ -707,7 +672,7 @@ function showCleanup(r, ev) {
           `(<code>${esc(r.appId)}</code>)</div>`;
 
   // Option 1: bulk remove expired secrets
-  const cmdSec = cmdRemoveAllExpiredSecrets(r);
+  const cmdSec = r.removeExpiredSecrets;
   if (cmdSec) {
     html += `<div style="margin-top:14px;font-size:11px;color:var(--muted);">Option A — remove all ${r.expiredSecretCount} expired secret(s):</div>`;
     html += `<pre id="${ns}-sec">${esc(cmdSec)}</pre>`;
@@ -715,7 +680,7 @@ function showCleanup(r, ev) {
   }
 
   // Option 2: bulk remove expired certs
-  const cmdCert = cmdRemoveAllExpiredCerts(r);
+  const cmdCert = r.removeExpiredCerts;
   if (cmdCert) {
     html += `<div style="margin-top:14px;font-size:11px;color:var(--muted);">Option B — remove all ${r.expiredCertCount} expired certificate(s):</div>`;
     html += `<pre id="${ns}-cert">${esc(cmdCert)}</pre>`;
@@ -730,8 +695,8 @@ function showCleanup(r, ev) {
   // Option 3: delete entire app registration
   html += `<div class="danger-box">` +
           `<div class="danger-title">Danger zone</div>` +
-          `<div style="margin-bottom:6px;">Delete the entire app registration. This breaks any consumer of <code>${esc(r.appId)}</code>.</div>` +
-          `<pre id="${ns}-app">${esc(cmdRemoveAppRegistration(r))}</pre>` +
+          `<div style="margin-bottom:6px;">Delete the entire app registration. This breaks any consumer of <code>${esc(r.appId)}</code>. It can be restored for 30 days.</div>` +
+          `<pre id="${ns}-app">${esc(r.removeApp)}</pre>` +
           `<button class="cleanup-btn danger" data-copy-from="${ns}-app">Copy delete command</button>` +
           `</div>`;
 
@@ -771,10 +736,8 @@ function openModal(r) {
     credRows = r.credentialDetails.map((c, ci) => {
       const expClass = c.expired ? 'expired' : '';
       let actionBtn = '';
-      if (c.type === 'Secret' && c.expired) {
-        actionBtn = `<button class="cleanup-btn danger" data-cred-action="secret" data-keyid="${esc(c.keyId)}" data-objid="${esc(r.objectId)}">Remove</button>`;
-      } else if (c.type === 'Certificate' && c.expired) {
-        actionBtn = `<button class="cleanup-btn danger" data-cred-action="cert" data-keyid="${esc(c.keyId)}" data-objid="${esc(r.objectId)}">Remove</button>`;
+      if (c.removeCommand) {
+        actionBtn = `<button class="cleanup-btn danger" data-cred-idx="${ci}">Remove</button>`;
       } else {
         actionBtn = '<span class="mono">—</span>';
       }
@@ -820,15 +783,10 @@ function openModal(r) {
   `;
 
   // Wire per-credential remove buttons -> show command popup at click position
-  document.querySelectorAll('#modal [data-cred-action]').forEach(btn => {
+  document.querySelectorAll('#modal [data-cred-idx]').forEach(btn => {
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
-      const act = btn.dataset.credAction;
-      const keyId = btn.dataset.keyid;
-      const objId = btn.dataset.objid;
-      const cmd = act === 'secret'
-        ? `# Remove this single expired secret\nRemove-MgApplicationPassword -ApplicationId '${objId}' -KeyId '${keyId}'`
-        : `# Remove this single expired certificate\n$app = Get-MgApplication -ApplicationId '${objId}'\n$keep = $app.KeyCredentials | Where-Object { $_.KeyId -ne '${keyId}' }\nUpdate-MgApplication -ApplicationId '${objId}' -KeyCredentials $keep`;
+      const cred = r.credentialDetails[parseInt(btn.dataset.credIdx, 10)];
       const popup = document.getElementById('cleanupPopup');
       const body = document.getElementById('cleanupBody');
       popupCounter++;
@@ -838,8 +796,8 @@ function openModal(r) {
           <div class="prereq-title">Prerequisites</div>
           <div>Needs <code>Application.ReadWrite.All</code>.</div>
         </div>
-        <div style="margin-top:6px;font-size:11px;color:var(--muted);">${act === 'secret' ? 'Removes the secret with the given KeyId:' : 'Removes the certificate with the given KeyId:'}</div>
-        <pre id="${id}">${esc(cmd)}</pre>
+        <div style="margin-top:6px;font-size:11px;color:var(--muted);">Removes the ${cred.type.toLowerCase()} with the given KeyId:</div>
+        <pre id="${id}">${esc(cred.removeCommand)}</pre>
         <button class="cleanup-btn" data-copy-from="${id}">Copy</button>
       `;
       body.querySelectorAll('.cleanup-btn[data-copy-from]').forEach(b => {
@@ -959,6 +917,9 @@ function ConvertTo-AppCredentialReportHtml {
 
   $formatDate = { param($Date) if ($Date) { $Date.ToString('o') } else { $null } }
   $rows = @(foreach ($record in $records) {
+      $expired = @($record.CredentialDetails | Where-Object Expired)
+      $expiredSecrets = @($expired | Where-Object Type -EQ 'Secret' | ForEach-Object KeyId)
+      $expiredCertificates = @($expired | Where-Object Type -EQ 'Certificate' | ForEach-Object KeyId)
       [ordered]@{
         displayName        = $record.DisplayName
         appId              = $record.AppId
@@ -981,6 +942,9 @@ function ConvertTo-AppCredentialReportHtml {
         activityStatus     = $record.ActivityStatus
         isDisabled         = $record.IsDisabled
         spAccountEnabled   = $record.SpAccountEnabled
+        removeExpiredSecrets = Get-AppCredentialCleanupCommand -Type Secret -ObjectId $record.ObjectId -KeyId $expiredSecrets
+        removeExpiredCerts = Get-AppCredentialCleanupCommand -Type Certificate -ObjectId $record.ObjectId -KeyId $expiredCertificates
+        removeApp          = Get-AppCredentialCleanupCommand -Type Application -ObjectId $record.ObjectId
         credentialDetails  = @(foreach ($credential in $record.CredentialDetails) {
             [ordered]@{
               type      = $credential.Type
@@ -990,6 +954,7 @@ function ConvertTo-AppCredentialReportHtml {
               hint      = $credential.Hint
               keyId     = $credential.KeyId
               expired   = $credential.Expired
+              removeCommand = if ($credential.Expired) { Get-AppCredentialCleanupCommand -Type $credential.Type -ObjectId $record.ObjectId -KeyId $credential.KeyId }
             }
           })
       }
@@ -1071,6 +1036,60 @@ function ConvertTo-UtcDateTime {
   }
   $style = [System.Globalization.DateTimeStyles]'AssumeUniversal, AdjustToUniversal'
   return [datetime]::Parse([string]$Value, [cultureinfo]::InvariantCulture, $style)
+}
+
+function Get-AppCredentialCleanupCommand {
+  <#
+  .SYNOPSIS
+  The Microsoft Graph PowerShell commands that remove credentials from one app, as text.
+  .DESCRIPTION
+  Pure. Nothing executes these strings; they are written for a person to read before running one.
+
+  Secrets have their own delete call. Certificates do not: removeKey wants a proof signed with a
+  certificate that is still valid, so the only general way is to write the list back without the
+  ones to remove. That list replaces everything, which is why the command
+  - reads and writes in one block that stops when the read fails, or an empty list would wipe the app
+  - reads KeyCredentials on its own, the only form in which Graph returns the key of those it keeps
+  - wraps the list in @(), because $null sends an empty body and removes nothing without an error
+
+  Every command names the keyIds from the report, so it removes what the report showed.
+  #>
+  [CmdletBinding()]
+  [OutputType([string])]
+  param(
+    [Parameter(Mandatory)]
+    [ValidateSet('Secret', 'Certificate', 'Application')]
+    [string]$Type,
+
+    [Parameter(Mandatory)]
+    [string]$ObjectId,
+
+    [Parameter()]
+    [AllowEmptyCollection()]
+    [string[]]$KeyId = @()
+  )
+
+  $app = "'$($ObjectId.Replace("'", "''"))'"
+  $keys = @($KeyId | ForEach-Object { "'$($_.Replace("'", "''"))'" })
+
+  if ($Type -eq 'Application') {
+    return "# Delete the app registration. It can be restored for 30 days.`nRemove-MgApplication -ApplicationId $app"
+  }
+  if (-not $keys.Count) { return $null }
+
+  if ($Type -eq 'Secret') {
+    $lines = @("# Remove $($keys.Count) secret(s)") + @($keys | ForEach-Object { "Remove-MgApplicationPassword -ApplicationId $app -KeyId $_" })
+    return $lines -join "`n"
+  }
+
+  return @(
+    "# Remove $($keys.Count) certificate(s) and keep the others"
+    '& {'
+    "  `$app = Get-MgApplication -ApplicationId $app -Property KeyCredentials -ErrorAction Stop"
+    "  `$keep = @(`$app.KeyCredentials | Where-Object KeyId -NotIn $($keys -join ', '))"
+    "  Update-MgApplication -ApplicationId $app -KeyCredentials `$keep"
+    '}'
+  ) -join "`n"
 }
 
 function Get-AppCredentialSummary {
