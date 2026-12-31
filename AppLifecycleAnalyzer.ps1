@@ -1,3 +1,20 @@
+# ---------------------------------------------------------------------------------------------
+# SUPERSEDED. This script has been rebuilt. The rebuilt version is still a single file you
+# download and run:
+#
+#     Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/simon-vedder/app-lifecycle-analyzer/main/dist/Invoke-AppLifecycleAudit.ps1' -OutFile 'Invoke-AppLifecycleAudit.ps1'
+#
+#     https://simonvedder.com/tools/app-lifecycle-analyzer/
+#
+# This file stays for the post it belongs to and gets no further changes:
+# https://simonvedder.com/app-lifecycle-analysis-for-entra-id/
+#
+# Do not use the cleanup commands from its report. The one for expired certificates removes
+# nothing, without an error, when every certificate of the app has expired. The one for expired
+# secrets compares UTC with local time, so east of UTC it can remove a secret that is still valid
+# for as many hours as you are ahead. The rebuilt version fixes both.
+# ---------------------------------------------------------------------------------------------
+
 #Requires -Version 7.0
 
 <#

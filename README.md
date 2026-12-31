@@ -78,7 +78,8 @@ Connect-AppLifecycleAnalyzer
 Get-AppCredential | Where-Object ExpiryStatus -eq 'Expired'
 ```
 
-`AppLifecycleAnalyzer.ps1` in the root is the previous, hand-written version.
+`AppLifecycleAnalyzer.ps1` in the root is superseded. It stays for the blog post that links here and gets no
+further changes. Use the file in `dist/`: two cleanup commands in the old report are wrong.
 
 ## Related
 
