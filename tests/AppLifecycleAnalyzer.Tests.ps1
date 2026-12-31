@@ -192,6 +192,14 @@ Describe 'Export-AppCredentialReport' {
     @($json | ConvertFrom-Json).Count | Should -Be $Count
   }
 
+  It 'keeps the CSV export from handing a formula to a spreadsheet' -Skip:(-not (Get-Command node -ErrorAction SilentlyContinue)) {
+    $html = Get-Content -Path (Join-Path $repoRoot 'src' 'AppLifecycleAnalyzer' 'Resources' 'report.html') -Raw
+    $function = [regex]::Match($html, '(?s)const escCsv = .*?\n  \};').Value
+    $function | Should -Not -BeNullOrEmpty
+    $output = ($function + ' console.log(["=1+1", " @x", "-a", "App \"1\"", -5, null].map(escCsv).join("|"))') | node -
+    $output | Should -Be '"''=1+1"|"'' @x"|"''-a"|"App ""1"""|"-5"|'
+  }
+
   It 'loads nothing from outside' {
     $file = Get-AppCredential | Export-AppCredentialReport -Path $path -TenantId 'contoso'
     (Get-Content -Path $file.FullName -Raw) -cmatch '(src=|<link|@import|url\(|fetch\()' | Should -BeFalse
