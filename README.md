@@ -68,6 +68,7 @@ The script never asks for a write scope. To run a cleanup command from the repor
 | `src/AppLifecycleAnalyzer/` | the module: `Connect-AppLifecycleAnalyzer`, `Get-AppCredential`, `Export-AppCredentialReport` |
 | `tools/Build-StandaloneScript.ps1` | puts both into the one file in `dist/` |
 | `tools/New-CommandReference.ps1` | writes the script reference from the help |
+| `tools/New-SampleReport.ps1` | runs the script against a made-up tenant and writes the sample report |
 | `tests/` | Pester tests against a synthetic tenant |
 
 If you want the findings as objects, import the module from a clone:

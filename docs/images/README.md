@@ -10,13 +10,19 @@ cd docs/images
   --force-device-scale-factor=1.5 --window-size=1600,640 --screenshot=hero.png "file://$PWD/hero.source.html"
 ```
 
-`report.png` is a screenshot of `../sample-report.html`, which is built from synthetic app
-registrations — no tenant was read to produce it:
+`report.png` and `../screenshot.png` show `../sample-report.html`. `tools/New-SampleReport.ps1` builds
+that page by running the script in `dist/` against a made-up tenant, so it shows what the download
+produces and no real tenant was read. After a change to the report, from the repository root:
 
 ```bash
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --disable-gpu --hide-scrollbars \
-  --force-device-scale-factor=1.5 --window-size=1600,1000 --screenshot=docs/images/report.png "file://$PWD/docs/sample-report.html"
+pwsh ./tools/New-SampleReport.ps1
+CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+"$CHROME" --headless --disable-gpu --hide-scrollbars --force-device-scale-factor=1.5 \
+  --window-size=1600,1000 --screenshot=docs/images/report.png "file://$PWD/docs/sample-report.html"
+"$CHROME" --headless --disable-gpu --hide-scrollbars --force-device-scale-factor=1.7 \
+  --window-size=1600,1106 --screenshot=docs/screenshot.png "file://$PWD/docs/sample-report.html"
 ```
 
-Both files are copied into the tools site as `app-lifecycle-analyzer-hero.png` and
-`app-lifecycle-analyzer-report.png`; keep them in step.
+`hero.png` and `report.png` are copied into the tools site as `app-lifecycle-analyzer-hero.png` and
+`app-lifecycle-analyzer-report.png`, the sample report as `public/samples/app-lifecycle-analyzer-report.html`;
+keep them in step.
