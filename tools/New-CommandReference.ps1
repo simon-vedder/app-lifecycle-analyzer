@@ -10,6 +10,9 @@ Run it after changing the help or the parameters, and commit the result.
 This tool is one file, so there is one page. Get-Help on a .ps1 returns the same shape as for a
 function, which is why this reads like the generator in the module-shaped tools.
 
+The pages under simonvedder.com/tools are built from docs/commands by the site's own sync, not by
+this script: run `npm run tools:commands` in the site repository after committing the result.
+
 .PARAMETER ScriptPath
 The script to document. Default: dist/Invoke-AppLifecycleAudit.ps1.
 
@@ -17,19 +20,11 @@ The script to document. Default: dist/Invoke-AppLifecycleAudit.ps1.
 Generate into memory and compare against docs/commands. Exits non-zero on a difference instead of
 writing anything.
 
-.PARAMETER SiteContentPath
-Also write the same content as a page for simonvedder.com/tools, into <path>/app-lifecycle-analyzer/.
-Same source, different wrapper: the site template supplies the heading and the navigation.
-
 .EXAMPLE
 ./tools/New-CommandReference.ps1
 
 .EXAMPLE
 ./tools/New-CommandReference.ps1 -Check
-
-.EXAMPLE
-# Regenerate, and publish the same content to the tools site.
-./tools/New-CommandReference.ps1 -SiteContentPath ../simonvedder-tools/src/content/commands
 #>
 [CmdletBinding()]
 param(
@@ -37,11 +32,7 @@ param(
   [string]$ScriptPath = (Join-Path $PSScriptRoot '..' 'dist' 'Invoke-AppLifecycleAudit.ps1'),
 
   [Parameter()]
-  [switch]$Check,
-
-  # Point it at the tools site's src/content/commands folder.
-  [Parameter()]
-  [string]$SiteContentPath
+  [switch]$Check
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,41 +58,6 @@ function Format-Cell {
   param([Parameter()][AllowNull()][string]$Text)
   if (-not $Text) { return '' }
   return (($Text -replace '\s*\n\s*', ' ') -replace '\|', '\|').Trim()
-}
-
-# The .NOTES block is "Label: value" with continuation lines. Rendered as-is it is a grey wall;
-# as a table the permissions line is something a reader can find.
-$notesDrop = @('Author', 'Version', 'Created', 'LastModified')
-$notesRename = @{ RequiredPermissions = 'Permissions' }
-function ConvertTo-RequirementsTable {
-  param([string[]]$Lines)
-
-  $rows = [System.Collections.Generic.List[object]]::new()
-  foreach ($line in $Lines) {
-    $start = [regex]::Match($line, '^([A-Za-z][A-Za-z ]*?):\s+(.*)$')
-    if ($start.Success) {
-      $rows.Add([pscustomobject]@{ Label = $start.Groups[1].Value.Trim(); Parts = [System.Collections.Generic.List[string]]@($start.Groups[2].Value.Trim()) })
-    }
-    elseif ($line.Trim()) {
-      # A line before the first label belongs to no row, and a table has nowhere to put it. A
-      # .NOTES block written as prose is not a label list, so it stays prose rather than losing
-      # its opening paragraph on the way to the site.
-      if (-not $rows.Count) { return $null }
-      $rows[$rows.Count - 1].Parts.Add($line.Trim())
-    }
-  }
-  if (-not $rows.Count) { return $null }
-
-  $out = [System.Collections.Generic.List[string]]::new()
-  $out.Add('| | |')
-  $out.Add('|---|---|')
-  foreach ($row in $rows) {
-    if ($row.Label -in $notesDrop) { continue }
-    $label = if ($notesRename.ContainsKey($row.Label)) { $notesRename[$row.Label] } else { $row.Label }
-    $out.Add("| **$label** | $(Format-Cell ($row.Parts -join ' ')) |")
-  }
-  if ($out.Count -le 2) { return $null }
-  return $out
 }
 
 # An undocumented parameter and a missing example both render as a hole on the published page -
@@ -198,40 +154,6 @@ $lines.Add("*Generated from the comment-based help by ``tools/New-CommandReferen
 
 $page = ($lines -join "`n").TrimEnd() + "`n"
 
-# The site template supplies the heading and the navigation, so its page is the same content from
-# '## Syntax' down, with the synopsis moved into frontmatter.
-$body = [System.Collections.Generic.List[string]]::new()
-if ($description) { $body.Add($description); $body.Add('') }
-$started = $false
-$inNotes = $false
-$noteLines = [System.Collections.Generic.List[string]]::new()
-foreach ($line in $lines) {
-  if ($line -eq '## Syntax') { $started = $true }
-  if (-not $started) { continue }
-  if ($line -eq '---') { break }
-  if ($line -eq '## Requirements and notes') {
-    $body.Add('## Requirements'); $body.Add('')
-    $inNotes = $true; $noteLines.Clear(); continue
-  }
-  if ($inNotes) {
-    if ($line.StartsWith('## ')) {
-      $table = ConvertTo-RequirementsTable -Lines $noteLines
-      if ($table) { $table | ForEach-Object { $body.Add($_) } } else { $noteLines | ForEach-Object { $body.Add($_) } }
-      $body.Add(''); $inNotes = $false; $body.Add($line); continue
-    }
-    # Format-HelpText hands the whole .NOTES block back as one multi-line string, so it arrives
-    # here as a single element. Split it, or every label lands on one line.
-    foreach ($noteLine in ($line -split "`r?`n")) { $noteLines.Add($noteLine) }
-    continue
-  }
-  $body.Add($line)
-}
-if ($inNotes) {
-  $table = ConvertTo-RequirementsTable -Lines $noteLines
-  if ($table) { $table | ForEach-Object { $body.Add($_) } } else { $noteLines | ForEach-Object { $body.Add($_) } }
-  $body.Add('')
-}
-
 $fileName = "$($item.BaseName).md"
 $target = Join-Path $repoRoot 'docs' 'commands'
 $targetFile = Join-Path $target $fileName
@@ -254,27 +176,6 @@ if ($Check) {
   }
   "The script reference matches the help of $name."
   return
-}
-
-if ($SiteContentPath) {
-  $repoName = Split-Path -Path $repoRoot -Leaf
-  $siteTarget = Join-Path $SiteContentPath $repoName
-  $null = New-Item -ItemType Directory -Path $siteTarget -Force
-  foreach ($file in @(Get-ChildItem -Path $siteTarget -Filter '*.md' -ErrorAction SilentlyContinue)) { Remove-Item -Path $file.FullName -Force }
-  $front = @(
-    '---'
-    "tool: $repoName"
-    "command: $name"
-    # Folded onto one line: a synopsis that wraps in the help would otherwise become a
-    # multi-line YAML scalar, which parses but reads like a mistake in the file.
-    "synopsis: `"$((Format-Cell $synopsis) -replace '"', '\"')`""
-    'order: 1'
-    '---'
-    ''
-  ) -join "`n"
-  $siteFile = Join-Path $siteTarget ($item.BaseName.ToLowerInvariant() + '.md')
-  Set-Content -Path $siteFile -Value ($front + (($body -join "`n").TrimEnd() + "`n")) -Encoding utf8 -NoNewline
-  "Wrote $siteFile"
 }
 
 $null = New-Item -ItemType Directory -Path $target -Force
